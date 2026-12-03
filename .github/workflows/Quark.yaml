@@ -2,9 +2,13 @@ name: 夸克签到
 on:
     workflow_dispatch:
     schedule:
+        # GitHub cron 使用 UTC；16:05 UTC = 北京时间 00:05。
         - cron: "5 16 * * *"
     watch:
         types: [started]
+permissions:
+    contents: read
+    actions: write
 jobs:
     build:
         runs-on: ubuntu-latest
@@ -25,10 +29,10 @@ jobs:
               run: pip install -r ./requirements.txt
             - name: "运行 Quark签到"
               run: python3 Quark/checkIn_Quark.py
-            - name: Delete old workflow run
-              uses: Mattraks/delete-workflow-runs@main
-              with:
-                  token: ${{ github.token }}
-                  repository: ${{ github.repository }}
-                  retain_days: 0
-                  keep_minimum_runs: 10
+            - name: 清理旧运行记录（保留最近 10 次）
+              # 清理失败不能影响已经完成的签到结果。
+              continue-on-error: true
+              timeout-minutes: 1
+              env:
+                GH_TOKEN: ${{ github.token }}
+              run: python3 .github/scripts/cleanup_workflow_runs.py
