@@ -3,8 +3,6 @@
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote
-
 import requests
 
 KEEP_RUNS = 10
@@ -14,8 +12,7 @@ TIMEOUT = 20
 
 def main():
     repository = os.environ["GITHUB_REPOSITORY"]
-    workflow_ref = os.environ["GITHUB_WORKFLOW_REF"]
-    workflow_path = workflow_ref.split("@", 1)[0].split("/", 1)[1]
+    workflow_ref = os.environ["GITHUB_WORKFLOW_REF"].split("@", 1)[0]
     token = os.environ.get("GH_TOKEN")
     if not token:
         print("未提供 GH_TOKEN，跳过运行记录清理")
@@ -31,11 +28,29 @@ def main():
         }
     )
 
+    # 通过工作流路径查找数字 ID，避免不同运行环境下的路径格式差异。
+    response = session.get(f"{api}/actions/workflows", params={"per_page": 100}, timeout=TIMEOUT)
+    response.raise_for_status()
+    workflow = next(
+        (
+            item
+            for item in response.json()["workflows"]
+            if workflow_ref == item["path"]
+            or workflow_ref.endswith("/" + item["path"])
+            or workflow_ref == repository + "/" + item["path"]
+        ),
+        None,
+    )
+    if workflow is None:
+        raise RuntimeError(f"找不到当前工作流：{workflow_ref}")
+    workflow_id = workflow["id"]
+    print(f"当前工作流：{workflow['name']}（ID: {workflow_id}）")
+
     runs = []
     page = 1
     while True:
         response = session.get(
-            f"{api}/actions/workflows/{quote(workflow_path, safe='')}/runs",
+            f"{api}/actions/workflows/{workflow_id}/runs",
             params={"per_page": 100, "page": page},
             timeout=TIMEOUT,
         )
